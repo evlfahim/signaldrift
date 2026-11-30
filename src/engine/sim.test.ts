@@ -104,3 +104,15 @@ describe('core simulation', () => {
     expect(() => JSON.parse(json)).not.toThrow();
   });
 });
+
+describe('receiver distance', () => {
+  it('enforces minimum receiver distance across seeds', () => {
+    const diagonal = Math.hypot(DEFAULT_CONFIG.width, DEFAULT_CONFIG.height);
+    const minDist = Math.min(0.6 * diagonal, Math.max(...[[60,60],[DEFAULT_CONFIG.width-60,60],[60,DEFAULT_CONFIG.height-60],[DEFAULT_CONFIG.width-60,DEFAULT_CONFIG.height-60]].map(([x,y]) => Math.hypot(x - DEFAULT_CONFIG.width/2, y - (DEFAULT_CONFIG.height-70)))));
+    for (let seed = 1; seed <= 50; seed++) {
+      const s = createGame(seed);
+      const d = Math.hypot(s.receiver.pos.x - s.player.pos.x, s.receiver.pos.y - s.player.pos.y);
+      expect(d).toBeGreaterThanOrEqual(minDist - 1e-6);
+    }
+  });
+});

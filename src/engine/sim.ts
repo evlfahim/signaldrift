@@ -139,17 +139,40 @@ export function createGame(seed: number, config: Partial<SimConfig> = {}): GameS
   const cfg: SimConfig = { ...DEFAULT_CONFIG, ...config };
   const rng = mulberry32(seed);
   const margin = 60;
-  // Receiver placed away from player start
-  const receiverPos: Vec = {
+  const playerPos: Vec = { x: cfg.width / 2, y: cfg.height - 70 };
+  // Enforce a minimum receiver distance: >= 60% of the canvas diagonal
+  const diagonal = Math.hypot(cfg.width, cfg.height);
+  // 60% of diagonal, capped at the farthest achievable corner distance
+  const corners: Vec[] = [
+    { x: margin, y: margin },
+    { x: cfg.width - margin, y: margin },
+    { x: margin, y: cfg.height - margin },
+    { x: cfg.width - margin, y: cfg.height - margin },
+  ];
+  const maxAchievable = Math.max(...corners.map((c) => Math.hypot(c.x - playerPos.x, c.y - playerPos.y)));
+  const minDist = Math.min(0.6 * diagonal, maxAchievable);
+  let receiverPos: Vec = {
     x: margin + rng() * (cfg.width - margin * 2),
     y: margin + rng() * (cfg.height - margin * 2),
   };
-  const playerPos: Vec = { x: cfg.width / 2, y: cfg.height - 70 };
-  // Ensure receiver is not too close to player start
+  for (let attempt = 0; attempt < 64; attempt++) {
+    const d = Math.hypot(receiverPos.x - playerPos.x, receiverPos.y - playerPos.y);
+    if (d >= minDist) break;
+    receiverPos = {
+      x: margin + rng() * (cfg.width - margin * 2),
+      y: margin + rng() * (cfg.height - margin * 2),
+    };
+  }
+  // Deterministic fallback: farthest corner-ish point
   const d = Math.hypot(receiverPos.x - playerPos.x, receiverPos.y - playerPos.y);
-  if (d < 220) {
-    receiverPos.x = cfg.width - margin - rng() * 120;
-    receiverPos.y = margin + rng() * 120;
+  if (d < minDist) {
+    let best = corners[0];
+    let bestD = -1;
+    for (const c of corners) {
+      const cd = Math.hypot(c.x - playerPos.x, c.y - playerPos.y);
+      if (cd > bestD) { bestD = cd; best = c; }
+    }
+    receiverPos = best;
   }
   const noiseBlocks: NoiseBlock[] = [];
   for (let i = 0; i < cfg.noiseBlockCount; i++) {
