@@ -41,4 +41,4 @@ Keep the game core in a framework-free module (engine/sim.ts: state, seeded RNG,
 - [x] 8. Add run log/replay snapshot and a shareable seed/result summary; add tests for serialization round-trip
 - [x] 9. Polish visuals and readability: signal-network palette, receiver glow, noise/static readability, responsive layout, and reduced-motion support
 - [x] 10. Run smoke checks: npm test, npm run build, and manual playthrough of Calm/Standard/Overload with keyboard and pointer
-- [ ] 11. Write README with how to run locally, how to play, daily seed behavior, and how to turn the core into a plugin
+- [x] 11. Write README with how to run locally, how to play, daily seed behavior, and how to turn the core into a plugin
