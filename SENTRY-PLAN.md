@@ -36,7 +36,7 @@ Keep the game core in a framework-free module (engine/sim.ts: state, seeded RNG,
 - [x] 3. Build the core simulation: player signal, receiver, integrity, multiplier, timer, spawn rules, and collision/pickup logic; add unit tests for decay, damage, and receiver win condition
 - [x] 4. Add interference systems: drifting noise blocks, static burst zones, and fading trails; add tests for deterministic spawns and zone effects
 - [x] 5. Implement difficulty modes (Calm/Standard/Overload) as data-driven config; add tests that Overload is strictly harder than Calm
-- [ ] 6. Create the Canvas UI shell: responsive canvas, HUD, pause/restart, keyboard and pointer controls, and daily seed display
+- [x] 6. Create the Canvas UI shell: responsive canvas, HUD, pause/restart, keyboard and pointer controls, and daily seed display
 - [ ] 7. Add localStorage persistence for best run and local leaderboard; add tests for save/load and graceful failure
 - [ ] 8. Add run log/replay snapshot and a shareable seed/result summary; add tests for serialization round-trip
 - [ ] 9. Polish visuals and readability: signal-network palette, receiver glow, noise/static readability, responsive layout, and reduced-motion support

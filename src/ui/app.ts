@@ -1,0 +1,241 @@
+/** SignalDrift UI shell: responsive canvas, HUD, pause/restart, keyboard + pointer. */
+import { createGameForMode, MODE_ORDER, MODES, isMode, type Mode } from '../engine/modes';
+import { dailySeed, formatLocalDate } from '../engine/rng';
+import { update, type GameState } from '../engine/sim';
+import { keyVector, mergeInput, pointerVector } from './input';
+import { drawGame, drawHud, drawOverlay } from './render';
+
+export interface UiOptions {
+  root: HTMLElement;
+  seed?: number;
+  mode?: Mode;
+}
+
+export class SignalDriftApp {
+  private root: HTMLElement;
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private state: GameState;
+  private mode: Mode;
+  private seed: number;
+  private paused = false;
+  private keys = new Set<string>();
+  private pointer: { x: number; y: number } | null = null;
+  private raf = 0;
+  private lastTs = 0;
+  private reducedMotion = false;
+  private modeButtons: HTMLButtonElement[] = [];
+  private seedLabel: HTMLElement;
+  private statusLabel: HTMLElement;
+  private onModeChange?: (mode: Mode) => void;
+
+  constructor(opts: UiOptions) {
+    this.root = opts.root;
+    this.mode = opts.mode && isMode(opts.mode) ? opts.mode : 'standard';
+    this.seed = opts.seed ?? dailySeed();
+    this.state = createGameForMode(this.mode, this.seed);
+    this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+    this.root.innerHTML = '';
+    this.root.className = 'sd-root';
+
+    const header = document.createElement('header');
+    header.className = 'sd-header';
+    const title = document.createElement('h1');
+    title.className = 'sd-title';
+    title.textContent = 'SignalDrift';
+    header.appendChild(title);
+
+    const seedBox = document.createElement('div');
+    seedBox.className = 'sd-seed';
+    this.seedLabel = document.createElement('span');
+    this.seedLabel.className = 'sd-seed-text';
+    seedBox.appendChild(this.seedLabel);
+    header.appendChild(seedBox);
+
+    const modeRow = document.createElement('div');
+    modeRow.className = 'sd-modes';
+    for (const m of MODE_ORDER) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sd-mode-btn';
+      btn.textContent = MODES[m].label;
+      btn.dataset.mode = m;
+      btn.addEventListener('click', () => this.setMode(m));
+      this.modeButtons.push(btn);
+      modeRow.appendChild(btn);
+    }
+    header.appendChild(modeRow);
+
+    const controls = document.createElement('div');
+    controls.className = 'sd-controls';
+    const pauseBtn = document.createElement('button');
+    pauseBtn.type = 'button';
+    pauseBtn.className = 'sd-btn';
+    pauseBtn.textContent = 'Pause';
+    pauseBtn.addEventListener('click', () => this.togglePause());
+    const restartBtn = document.createElement('button');
+    restartBtn.type = 'button';
+    restartBtn.className = 'sd-btn';
+    restartBtn.textContent = 'Restart';
+    restartBtn.addEventListener('click', () => this.restart());
+    controls.appendChild(pauseBtn);
+    controls.appendChild(restartBtn);
+    header.appendChild(controls);
+
+    this.statusLabel = document.createElement('div');
+    this.statusLabel.className = 'sd-status';
+
+    this.canvas = document.createElement('canvas');
+    this.canvas.className = 'sd-canvas';
+    this.canvas.setAttribute('role', 'img');
+    this.canvas.setAttribute('aria-label', 'SignalDrift game canvas');
+    const ctx = this.canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D not supported');
+    this.ctx = ctx;
+
+    this.root.appendChild(header);
+    this.root.appendChild(this.canvas);
+    this.root.appendChild(this.statusLabel);
+
+    this.bindEvents();
+    this.resize();
+    this.refreshChrome();
+    this.lastTs = performance.now();
+    this.raf = requestAnimationFrame(this.tick);
+  }
+
+  private bindEvents(): void {
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('resize', this.onResize);
+    this.canvas.addEventListener('pointerdown', this.onPointerDown);
+    this.canvas.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    mq?.addEventListener?.('change', (e) => { this.reducedMotion = e.matches; });
+  }
+
+  private onKeyDown = (e: KeyboardEvent): void => {
+    const k = e.key.toLowerCase();
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+    if (k === 'p' || k === 'escape') { this.togglePause(); return; }
+    if (k === 'r') { this.restart(); return; }
+    this.keys.add(k);
+  };
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    this.keys.delete(e.key.toLowerCase());
+  };
+
+  private onResize = (): void => this.resize();
+
+  private canvasPoint(e: PointerEvent): { x: number; y: number } {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = this.state.config.width / rect.width;
+    const sy = this.state.config.height / rect.height;
+    return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy };
+  }
+
+  private onPointerDown = (e: PointerEvent): void => {
+    this.canvas.setPointerCapture?.(e.pointerId);
+    this.pointer = this.canvasPoint(e);
+    if (this.paused) this.togglePause();
+  };
+
+  private onPointerMove = (e: PointerEvent): void => {
+    if (e.buttons > 0 || e.pointerType === 'mouse') this.pointer = this.canvasPoint(e);
+  };
+
+  private onPointerUp = (): void => {
+    this.pointer = null;
+  };
+
+  private resize(): void {
+    const cfg = this.state.config;
+    const parent = this.canvas.parentElement;
+    const maxW = parent ? parent.clientWidth : window.innerWidth;
+    const maxH = Math.max(320, window.innerHeight - 160);
+    const aspect = cfg.width / cfg.height;
+    let cssW = Math.min(maxW, 1100);
+    let cssH = cssW / aspect;
+    if (cssH > maxH) { cssH = maxH; cssW = cssH * aspect; }
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.style.width = `${cssW}px`;
+    this.canvas.style.height = `${cssH}px`;
+    this.canvas.width = Math.round(cfg.width * dpr);
+    this.canvas.height = Math.round(cfg.height * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  private setMode(mode: Mode): void {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.restart();
+    this.onModeChange?.(mode);
+  }
+
+  private togglePause(): void {
+    if (this.state.status !== 'playing') return;
+    this.paused = !this.paused;
+    this.refreshChrome();
+  }
+
+  private restart(): void {
+    this.state = createGameForMode(this.mode, this.seed);
+    this.paused = false;
+    this.keys.clear();
+    this.pointer = null;
+    this.resize();
+    this.refreshChrome();
+  }
+
+  private refreshChrome(): void {
+    const date = formatLocalDate(new Date());
+    this.seedLabel.textContent = `Daily seed ${this.seed} · ${date}`;
+    for (const btn of this.modeButtons) {
+      btn.classList.toggle('is-active', btn.dataset.mode === this.mode);
+    }
+    const s = this.state;
+    if (s.status === 'won') this.statusLabel.textContent = 'Signal received! Press R to play again.';
+    else if (s.status === 'lost') this.statusLabel.textContent = `Transmission ended (${s.endReason ?? 'unknown'}). Press R to retry.`;
+    else if (this.paused) this.statusLabel.textContent = 'Paused.';
+    else this.statusLabel.textContent = 'Guide the signal to the receiver.';
+  }
+
+  private tick = (ts: number): void => {
+    const dt = Math.min(0.05, (ts - this.lastTs) / 1000 || 0);
+    this.lastTs = ts;
+    if (!this.paused && this.state.status === 'playing') {
+      const kb = keyVector(this.keys);
+      const ptr = pointerVector(this.pointer, this.state.player.pos);
+      update(this.state, mergeInput(kb, ptr), dt);
+      if (this.state.status !== 'playing') this.refreshChrome();
+    }
+    drawGame(this.ctx, this.state, { reducedMotion: this.reducedMotion, time: ts / 1000 });
+    drawHud(this.ctx, this.state, MODES[this.mode].label, this.seed);
+    drawOverlay(this.ctx, this.state, this.paused);
+    this.raf = requestAnimationFrame(this.tick);
+  };
+
+  getState(): GameState { return this.state; }
+  getSeed(): number { return this.seed; }
+  getMode(): Mode { return this.mode; }
+  setOnModeChange(cb: (mode: Mode) => void): void { this.onModeChange = cb; }
+
+  destroy(): void {
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
+    this.canvas.removeEventListener('pointerdown', this.onPointerDown);
+    this.canvas.removeEventListener('pointermove', this.onPointerMove);
+  }
+}
+
+export function mountSignalDrift(root: HTMLElement, opts: { seed?: number; mode?: Mode } = {}): SignalDriftApp {
+  return new SignalDriftApp({ root, ...opts });
+}
