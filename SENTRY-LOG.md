@@ -1,0 +1,2 @@
+- 2026-11-30 16:20 Step 1 done: Set up Vite + TypeScript + Vitest project in /work/signaldrift (scaffolded in /tmp, copied up, cleaned). package.json renamed to signaldrift with test script (vitest run). npm install succeeded; npm test passes (1 smoke test); npm run build succeeds. Baseline green.
+- 2026-11-30 12:21 Step 2 done: mulberry32 RNG + FNV-1a hash + local-date daily seed in src/engine/rng.ts; 14 unit tests pass (determinism, range, seed stability, helpers).

@@ -32,7 +32,7 @@ Keep the game core in a framework-free module (engine/sim.ts: state, seeded RNG,
 
 ## Steps
 - [x] 1. Set up Vite + TypeScript project and add Vitest; run npm install and npm test to confirm a green baseline
-- [ ] 2. Implement seeded RNG (mulberry32) and daily seed derivation from the local date; add unit tests for determinism and seed stability
+- [x] 2. Implement seeded RNG (mulberry32) and daily seed derivation from the local date; add unit tests for determinism and seed stability
 - [ ] 3. Build the core simulation: player signal, receiver, integrity, multiplier, timer, spawn rules, and collision/pickup logic; add unit tests for decay, damage, and receiver win condition
 - [ ] 4. Add interference systems: drifting noise blocks, static burst zones, and fading trails; add tests for deterministic spawns and zone effects
 - [ ] 5. Implement difficulty modes (Calm/Standard/Overload) as data-driven config; add tests that Overload is strictly harder than Calm
