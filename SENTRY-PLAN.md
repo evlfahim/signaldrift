@@ -31,7 +31,7 @@ TypeScript + Vite + Canvas 2D, Vitest for unit tests, static frontend-only deplo
 Keep the game core in a framework-free module (engine/sim.ts: state, seeded RNG, update/step, spawn rules) with a thin Canvas/React-free UI shell; expose it as a plugin by importing the core and passing a canvas plus input adapter, or wrapping the core in a Web Component/npm package for other arcade shells
 
 ## Steps
-- [ ] 1. Set up Vite + TypeScript project and add Vitest; run npm install and npm test to confirm a green baseline
+- [x] 1. Set up Vite + TypeScript project and add Vitest; run npm install and npm test to confirm a green baseline
 - [ ] 2. Implement seeded RNG (mulberry32) and daily seed derivation from the local date; add unit tests for determinism and seed stability
 - [ ] 3. Build the core simulation: player signal, receiver, integrity, multiplier, timer, spawn rules, and collision/pickup logic; add unit tests for decay, damage, and receiver win condition
 - [ ] 4. Add interference systems: drifting noise blocks, static burst zones, and fading trails; add tests for deterministic spawns and zone effects
