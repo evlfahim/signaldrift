@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it } from 'vitest';
 import { createGame } from '../engine/sim';
 import { drawGame, drawHud, drawOverlay } from './render';
 
