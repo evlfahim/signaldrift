@@ -241,12 +241,10 @@ export class SignalDriftApp {
     if (this.state.status === 'playing') return;
     this.recordedForRun = true;
     const date = formatLocalDate(new Date());
-    const { best } = recordRun(this.state, this.mode, date);
+    const { record } = recordRun(this.state, this.mode, date);
     const replay = createReplay(this.state, this.mode, this.log);
     void replay;
-    if (best) {
-      this.shareLine = `${shareSummary(best)} · ${encodeShareCode(best)}`;
-    }
+    this.shareLine = `${shareSummary(record)} · ${encodeShareCode(record)}`;
   }
 
   private refreshBoard(): void {

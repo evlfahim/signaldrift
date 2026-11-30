@@ -118,9 +118,9 @@ export function addLeaderboardEntry(entry: RunRecord, storage: StorageLike | nul
 }
 
 /** Record a finished run: save best (if better) and add to leaderboard. Returns updated leaderboard. */
-export function recordRun(state: GameState, mode: Mode, date: string, storage: StorageLike | null = defaultStorage()): { best: RunRecord | null; leaderboard: LeaderboardEntry[] } {
+export function recordRun(state: GameState, mode: Mode, date: string, storage: StorageLike | null = defaultStorage()): { record: RunRecord; best: RunRecord | null; leaderboard: LeaderboardEntry[] } {
   const record = recordFromState(state, mode, date);
   saveBest(record, storage);
   const leaderboard = addLeaderboardEntry(record, storage);
-  return { best: loadBest(storage), leaderboard };
+  return { record, best: loadBest(storage), leaderboard };
 }

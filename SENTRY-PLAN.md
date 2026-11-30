@@ -44,5 +44,5 @@ Keep the game core in a framework-free module (engine/sim.ts: state, seeded RNG,
 - [x] 11. Write README with how to run locally, how to play, daily seed behavior, and how to turn the core into a plugin
 - [x] 12. Enforce a minimum receiver distance from the player start (e.g. >= 60% of canvas diagonal) or scale speed/duration so a run lasts ~2 minutes
 - [x] 13. Add a seed input field in the UI so a pasted seed/share code reproduces the exact layout
-- [ ] 14. Fix recordFinishedRun to show the just-finished run's record (not the stored best) in the share line
+- [x] 14. Fix recordFinishedRun to show the just-finished run's record (not the stored best) in the share line
 - [ ] 15. Replace the trivial smoke test with a real end-to-end sim check (spawn, step, win/loss)
