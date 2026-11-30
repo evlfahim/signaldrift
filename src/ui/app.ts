@@ -3,6 +3,7 @@ import { createGameForMode, MODE_ORDER, MODES, isMode, type Mode } from '../engi
 import { dailySeed, formatLocalDate } from '../engine/rng';
 import { update, type GameState } from '../engine/sim';
 import { recordRun, loadBest, loadLeaderboard } from '../engine/storage';
+import { createRunLog, recordDiff, createReplay, shareSummary, encodeShareCode, type RunLog } from '../engine/replay';
 import { keyVector, mergeInput, pointerVector } from './input';
 import { drawGame, drawHud, drawOverlay } from './render';
 
@@ -32,12 +33,15 @@ export class SignalDriftApp {
   private bestLabel: HTMLElement;
   private boardLabel: HTMLElement;
   private recordedForRun = false;
+  private log: RunLog = createRunLog(0, 'standard');
+  private shareLine = '';
 
   constructor(opts: UiOptions) {
     this.root = opts.root;
     this.mode = opts.mode && isMode(opts.mode) ? opts.mode : 'standard';
     this.seed = opts.seed ?? dailySeed();
     this.state = createGameForMode(this.mode, this.seed);
+    this.log = createRunLog(this.seed, this.mode);
     this.reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
     this.root.innerHTML = '';
@@ -202,6 +206,8 @@ export class SignalDriftApp {
     this.keys.clear();
     this.pointer = null;
     this.recordedForRun = false;
+    this.log = createRunLog(this.seed, this.mode);
+    this.shareLine = '';
     this.resize();
     this.refreshChrome();
   }
@@ -210,7 +216,13 @@ export class SignalDriftApp {
     if (this.recordedForRun) return;
     if (this.state.status === 'playing') return;
     this.recordedForRun = true;
-    recordRun(this.state, this.mode, formatLocalDate(new Date()));
+    const date = formatLocalDate(new Date());
+    const { best } = recordRun(this.state, this.mode, date);
+    const replay = createReplay(this.state, this.mode, this.log);
+    void replay;
+    if (best) {
+      this.shareLine = `${shareSummary(best)} · ${encodeShareCode(best)}`;
+    }
   }
 
   private refreshBoard(): void {
@@ -234,6 +246,9 @@ export class SignalDriftApp {
     else if (this.paused) this.statusLabel.textContent = 'Paused.';
     else this.statusLabel.textContent = 'Guide the signal to the receiver.';
     this.refreshBoard();
+    if (this.shareLine) {
+      this.boardLabel.textContent += `\nShare: ${this.shareLine}`;
+    }
   }
 
   private tick = (ts: number): void => {
@@ -242,7 +257,9 @@ export class SignalDriftApp {
     if (!this.paused && this.state.status === 'playing') {
       const kb = keyVector(this.keys);
       const ptr = pointerVector(this.pointer, this.state.player.pos);
+      const prev = { ...this.state, stats: { ...this.state.stats }, status: this.state.status, time: this.state.time, endReason: this.state.endReason } as GameState;
       update(this.state, mergeInput(kb, ptr), dt);
+      recordDiff(this.log, prev, this.state);
       if (this.state.status !== 'playing') { this.recordFinishedRun(); this.refreshChrome(); }
     }
     drawGame(this.ctx, this.state, { reducedMotion: this.reducedMotion, time: ts / 1000 });
