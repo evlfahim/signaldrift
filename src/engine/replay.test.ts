@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createGame, update, type GameState } from './sim';
-import { createRunLog, recordDiff, createReplay, serializeReplay, deserializeReplay, shareSummary, encodeShareCode, decodeShareCode } from './replay';
+import { createRunLog, recordDiff, createReplay, serializeReplay, deserializeReplay, shareSummary, encodeShareCode, decodeShareCode, parseSeedInput } from './replay';
 import { recordFromState, type RunRecord } from './storage';
 
 function finishedState(): GameState {
@@ -95,5 +95,21 @@ describe('share summary', () => {
     const s = finishedState();
     const r = recordFromState(s, 'standard', '2026-11-30', 0);
     expect(shareSummary(r)).toContain(r.seed.toString());
+  });
+});
+
+describe('parseSeedInput', () => {
+  it('parses a bare numeric seed', () => {
+    expect(parseSeedInput('12345')).toEqual({ seed: 12345 });
+  });
+  it('parses a share code and maps mode', () => {
+    const code = encodeShareCode({ seed: 12345, mode: 'overload', status: 'won', endReason: null, time: 1, integrity: 50, multiplier: 1, pickupsCollected: 1, noiseHits: 0, burstHits: 0, score: 10, date: '2026-11-30', timestamp: 0 });
+    const parsed = parseSeedInput(code);
+    expect(parsed?.seed).toBe(12345);
+    expect(parsed?.mode).toBe('overload');
+  });
+  it('rejects garbage', () => {
+    expect(parseSeedInput('nope')).toBeNull();
+    expect(parseSeedInput('')).toBeNull();
   });
 });

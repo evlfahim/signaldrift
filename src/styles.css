@@ -24,3 +24,9 @@ html, body { margin: 0; padding: 0; background: #070b16; color: #e8f4ff; font-fa
   .sd-board { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+.sd-seed { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.sd-seed-form { display: flex; gap: 6px; }
+.sd-seed-input { background: #0b1020; color: #e8f4ff; border: 1px solid #2a3a5e; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12px; width: 220px; max-width: 60vw; }
+.sd-seed-input:focus { outline: none; border-color: #5fd0ff; }
+.sd-seed-apply { padding: 6px 10px; font-size: 12px; }
+.sd-seed-error { color: #ff9a9a; font-size: 11px; min-height: 14px; }

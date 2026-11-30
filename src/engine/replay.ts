@@ -103,3 +103,20 @@ export function decodeShareCode(code: string): { seed: number; mode: string; sta
   if (!Number.isFinite(seed)) return null;
   return { seed, mode: m[2], status: m[3] === 'W' ? 'won' : 'lost', score: parseInt(m[4], 10) };
 }
+
+/** Parse a pasted seed or share code into a seed (and optional mode). */
+export function parseSeedInput(text: string): { seed: number; mode?: Mode } | null {
+  const t = text.trim();
+  if (!t) return null;
+  const code = decodeShareCode(t);
+  if (code) {
+    const modeMap: Record<string, Mode> = { cal: 'calm', sta: 'standard', ove: 'overload' };
+    const mode = modeMap[code.mode];
+    return { seed: code.seed, ...(mode ? { mode } : {}) };
+  }
+  if (/^\d+$/.test(t)) {
+    const n = parseInt(t, 10);
+    if (Number.isFinite(n) && n >= 0 && n <= 0xffffffff) return { seed: n };
+  }
+  return null;
+}

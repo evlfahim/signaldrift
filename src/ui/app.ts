@@ -3,7 +3,7 @@ import { createGameForMode, MODE_ORDER, MODES, isMode, type Mode } from '../engi
 import { dailySeed, formatLocalDate } from '../engine/rng';
 import { update, type GameState } from '../engine/sim';
 import { recordRun, loadBest, loadLeaderboard } from '../engine/storage';
-import { createRunLog, recordDiff, createReplay, shareSummary, encodeShareCode, type RunLog } from '../engine/replay';
+import { createRunLog, recordDiff, createReplay, shareSummary, encodeShareCode, parseSeedInput, type RunLog } from '../engine/replay';
 import { keyVector, mergeInput, pointerVector } from './input';
 import { drawGame, drawHud, drawOverlay } from './render';
 
@@ -28,6 +28,8 @@ export class SignalDriftApp {
   private reducedMotion = false;
   private modeButtons: HTMLButtonElement[] = [];
   private seedLabel: HTMLElement;
+  private seedInput!: HTMLInputElement;
+  private seedError!: HTMLElement;
   private statusLabel: HTMLElement;
   private onModeChange?: (mode: Mode) => void;
   private bestLabel: HTMLElement;
@@ -59,6 +61,28 @@ export class SignalDriftApp {
     this.seedLabel = document.createElement('span');
     this.seedLabel.className = 'sd-seed-text';
     seedBox.appendChild(this.seedLabel);
+    const seedForm = document.createElement('form');
+    seedForm.className = 'sd-seed-form';
+    seedForm.setAttribute('aria-label', 'Load a seed or share code');
+    this.seedInput = document.createElement('input');
+    this.seedInput.type = 'text';
+    this.seedInput.className = 'sd-seed-input';
+    this.seedInput.placeholder = 'Paste seed or share code…';
+    this.seedInput.setAttribute('aria-label', 'Seed or share code');
+    this.seedInput.autocomplete = 'off';
+    this.seedInput.spellcheck = false;
+    const applyBtn = document.createElement('button');
+    applyBtn.type = 'submit';
+    applyBtn.className = 'sd-btn sd-seed-apply';
+    applyBtn.textContent = 'Load';
+    seedForm.appendChild(this.seedInput);
+    seedForm.appendChild(applyBtn);
+    seedForm.addEventListener('submit', (e) => { e.preventDefault(); this.applySeedInput(); });
+    seedBox.appendChild(seedForm);
+    this.seedError = document.createElement('div');
+    this.seedError.className = 'sd-seed-error';
+    this.seedError.setAttribute('role', 'alert');
+    seedBox.appendChild(this.seedError);
     header.appendChild(seedBox);
 
     const modeRow = document.createElement('div');
@@ -234,9 +258,25 @@ export class SignalDriftApp {
       : 'Leaderboard: —';
   }
 
+  private applySeedInput(): void {
+    const parsed = parseSeedInput(this.seedInput.value);
+    if (!parsed) {
+      this.seedError.textContent = 'Invalid seed or share code.';
+      return;
+    }
+    this.seedError.textContent = '';
+    if (parsed.mode && parsed.mode !== this.mode) {
+      this.mode = parsed.mode;
+      this.onModeChange?.(this.mode);
+    }
+    this.seed = parsed.seed;
+    this.seedInput.value = '';
+    this.restart();
+  }
+
   private refreshChrome(): void {
     const date = formatLocalDate(new Date());
-    this.seedLabel.textContent = `Daily seed ${this.seed} · ${date}`;
+    this.seedLabel.textContent = `Seed ${this.seed} · ${date}`;
     for (const btn of this.modeButtons) {
       btn.classList.toggle('is-active', btn.dataset.mode === this.mode);
     }
