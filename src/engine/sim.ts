@@ -13,6 +13,31 @@ export interface Pickup {
   age: number;
 }
 
+export interface NoiseBlock {
+  id: number;
+  pos: Vec;
+  radius: number;
+  vx: number;
+  vy: number;
+  age: number;
+}
+
+export interface BurstZone {
+  id: number;
+  pos: Vec;
+  radius: number;
+  period: number;
+  duration: number;
+  timer: number;   // time since cycle start
+  bursting: boolean;
+  hitThisBurst: boolean;
+}
+
+export interface TrailPoint {
+  pos: Vec;
+  age: number;
+}
+
 export interface SimConfig {
   width: number;
   height: number;
@@ -30,6 +55,18 @@ export interface SimConfig {
   goldHeal: number;          // integrity restored
   pinkDamage: number;        // integrity lost
   winRadius: number;         // receiver capture radius
+  noiseBlockCount: number;
+  noiseRadius: number;
+  noiseSpeed: number;        // px/sec
+  noiseDamage: number;
+  noiseCooldown: number;     // seconds between noise hits
+  burstZoneCount: number;
+  burstRadius: number;
+  burstPeriod: number;       // seconds per cycle
+  burstDuration: number;     // seconds bursting per cycle
+  burstDamage: number;       // damage per burst if inside
+  trailFade: number;         // seconds a trail point lives
+  trailInterval: number;     // seconds between trail points
 }
 
 export const DEFAULT_CONFIG: SimConfig = {
@@ -49,6 +86,18 @@ export const DEFAULT_CONFIG: SimConfig = {
   goldHeal: 18,
   pinkDamage: 14,
   winRadius: 26,
+  noiseBlockCount: 4,
+  noiseRadius: 16,
+  noiseSpeed: 34,
+  noiseDamage: 8,
+  noiseCooldown: 0.9,
+  burstZoneCount: 3,
+  burstRadius: 70,
+  burstPeriod: 5,
+  burstDuration: 1.4,
+  burstDamage: 10,
+  trailFade: 0.9,
+  trailInterval: 0.05,
 };
 
 export interface InputState { dx: number; dy: number }
@@ -69,11 +118,20 @@ export interface GameState {
   pickups: Pickup[];
   nextPickupId: number;
   spawnTimer: number;
+  noiseBlocks: NoiseBlock[];
+  nextNoiseId: number;
+  burstZones: BurstZone[];
+  nextZoneId: number;
+  trail: TrailPoint[];
+  trailTimer: number;
+  noiseCooldown: number;
   stats: {
     greens: number;
     golds: number;
     pinks: number;
     pickupsCollected: number;
+    noiseHits: number;
+    burstHits: number;
   };
 }
 
@@ -93,6 +151,39 @@ export function createGame(seed: number, config: Partial<SimConfig> = {}): GameS
     receiverPos.x = cfg.width - margin - rng() * 120;
     receiverPos.y = margin + rng() * 120;
   }
+  const noiseBlocks: NoiseBlock[] = [];
+  for (let i = 0; i < cfg.noiseBlockCount; i++) {
+    const pos: Vec = {
+      x: margin + rng() * (cfg.width - margin * 2),
+      y: margin + rng() * (cfg.height - margin * 2),
+    };
+    const ang = rng() * Math.PI * 2;
+    noiseBlocks.push({
+      id: i + 1,
+      pos,
+      radius: cfg.noiseRadius,
+      vx: Math.cos(ang) * cfg.noiseSpeed,
+      vy: Math.sin(ang) * cfg.noiseSpeed,
+      age: 0,
+    });
+  }
+  const burstZones: BurstZone[] = [];
+  for (let i = 0; i < cfg.burstZoneCount; i++) {
+    const pos: Vec = {
+      x: margin + rng() * (cfg.width - margin * 2),
+      y: margin + rng() * (cfg.height - margin * 2),
+    };
+    burstZones.push({
+      id: i + 1,
+      pos,
+      radius: cfg.burstRadius,
+      period: cfg.burstPeriod,
+      duration: cfg.burstDuration,
+      timer: rng() * cfg.burstPeriod,
+      bursting: false,
+      hitThisBurst: false,
+    });
+  }
   return {
     seed,
     config: cfg,
@@ -107,7 +198,14 @@ export function createGame(seed: number, config: Partial<SimConfig> = {}): GameS
     pickups: [],
     nextPickupId: 1,
     spawnTimer: cfg.spawnInterval,
-    stats: { greens: 0, golds: 0, pinks: 0, pickupsCollected: 0 },
+    noiseBlocks,
+    nextNoiseId: cfg.noiseBlockCount + 1,
+    burstZones,
+    nextZoneId: cfg.burstZoneCount + 1,
+    trail: [],
+    trailTimer: 0,
+    noiseCooldown: 0,
+    stats: { greens: 0, golds: 0, pinks: 0, pickupsCollected: 0, noiseHits: 0, burstHits: 0 },
   };
 }
 
@@ -187,6 +285,57 @@ export function update(state: GameState, input: InputState, dt: number): GameSta
   }
   state.pickups = remaining;
 
+  // Trail recording
+  state.trailTimer -= dtClamped;
+  if (state.trailTimer <= 0) {
+    state.trailTimer = cfg.trailInterval;
+    state.trail.push({ pos: { ...state.player.pos }, age: 0 });
+  }
+  for (const t of state.trail) t.age += dtClamped;
+  state.trail = state.trail.filter((t) => t.age < cfg.trailFade);
+
+  // Noise blocks drift
+  if (state.noiseCooldown > 0) state.noiseCooldown -= dtClamped;
+  for (const b of state.noiseBlocks) {
+    b.age += dtClamped;
+    b.pos.x += b.vx * dtClamped;
+    b.pos.y += b.vy * dtClamped;
+    if (b.pos.x < b.radius || b.pos.x > cfg.width - b.radius) {
+      b.vx = -b.vx;
+      b.pos.x = Math.max(b.radius, Math.min(cfg.width - b.radius, b.pos.x));
+    }
+    if (b.pos.y < b.radius || b.pos.y > cfg.height - b.radius) {
+      b.vy = -b.vy;
+      b.pos.y = Math.max(b.radius, Math.min(cfg.height - b.radius, b.pos.y));
+    }
+    const d = Math.hypot(b.pos.x - state.player.pos.x, b.pos.y - state.player.pos.y);
+    if (d < b.radius + state.player.radius && state.noiseCooldown <= 0) {
+      state.integrity -= cfg.noiseDamage;
+      state.noiseCooldown = cfg.noiseCooldown;
+      state.stats.noiseHits++;
+    }
+  }
+
+  // Burst zones cycle
+  for (const z of state.burstZones) {
+    z.timer += dtClamped;
+    if (z.timer >= z.period) {
+      z.timer -= z.period;
+      z.hitThisBurst = false;
+    }
+    const wasBursting = z.bursting;
+    z.bursting = z.timer < z.duration;
+    if (z.bursting && !wasBursting) z.hitThisBurst = false;
+    if (z.bursting && !z.hitThisBurst) {
+      const d = Math.hypot(z.pos.x - state.player.pos.x, z.pos.y - state.player.pos.y);
+      if (d < z.radius + state.player.radius) {
+        state.integrity -= cfg.burstDamage;
+        z.hitThisBurst = true;
+        state.stats.burstHits++;
+      }
+    }
+  }
+
   // Receiver win
   const dr = Math.hypot(state.receiver.pos.x - state.player.pos.x, state.receiver.pos.y - state.player.pos.y);
   if (dr < cfg.winRadius + state.player.radius) {
@@ -222,6 +371,9 @@ export function snapshot(state: GameState): Record<string, unknown> {
     integrity: state.integrity,
     multiplier: state.multiplier,
     pickups: state.pickups.map((p) => ({ id: p.id, kind: p.kind, pos: { ...p.pos }, age: p.age })),
+    noiseBlocks: state.noiseBlocks.map((b) => ({ id: b.id, pos: { ...b.pos }, radius: b.radius, vx: b.vx, vy: b.vy, age: b.age })),
+    burstZones: state.burstZones.map((z) => ({ id: z.id, pos: { ...z.pos }, radius: z.radius, timer: z.timer, bursting: z.bursting })),
+    trailLength: state.trail.length,
     stats: { ...state.stats },
   };
 }
