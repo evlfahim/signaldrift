@@ -2,6 +2,7 @@
 import { createGameForMode, MODE_ORDER, MODES, isMode, type Mode } from '../engine/modes';
 import { dailySeed, formatLocalDate } from '../engine/rng';
 import { update, type GameState } from '../engine/sim';
+import { recordRun, loadBest, loadLeaderboard } from '../engine/storage';
 import { keyVector, mergeInput, pointerVector } from './input';
 import { drawGame, drawHud, drawOverlay } from './render';
 
@@ -28,6 +29,9 @@ export class SignalDriftApp {
   private seedLabel: HTMLElement;
   private statusLabel: HTMLElement;
   private onModeChange?: (mode: Mode) => void;
+  private bestLabel: HTMLElement;
+  private boardLabel: HTMLElement;
+  private recordedForRun = false;
 
   constructor(opts: UiOptions) {
     this.root = opts.root;
@@ -86,6 +90,15 @@ export class SignalDriftApp {
     this.statusLabel = document.createElement('div');
     this.statusLabel.className = 'sd-status';
 
+    const board = document.createElement('div');
+    board.className = 'sd-board';
+    this.bestLabel = document.createElement('div');
+    this.bestLabel.className = 'sd-best';
+    this.boardLabel = document.createElement('div');
+    this.boardLabel.className = 'sd-board-list';
+    board.appendChild(this.bestLabel);
+    board.appendChild(this.boardLabel);
+
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'sd-canvas';
     this.canvas.setAttribute('role', 'img');
@@ -97,6 +110,7 @@ export class SignalDriftApp {
     this.root.appendChild(header);
     this.root.appendChild(this.canvas);
     this.root.appendChild(this.statusLabel);
+    this.root.appendChild(board);
 
     this.bindEvents();
     this.resize();
@@ -187,8 +201,25 @@ export class SignalDriftApp {
     this.paused = false;
     this.keys.clear();
     this.pointer = null;
+    this.recordedForRun = false;
     this.resize();
     this.refreshChrome();
+  }
+
+  private recordFinishedRun(): void {
+    if (this.recordedForRun) return;
+    if (this.state.status === 'playing') return;
+    this.recordedForRun = true;
+    recordRun(this.state, this.mode, formatLocalDate(new Date()));
+  }
+
+  private refreshBoard(): void {
+    const best = loadBest();
+    const board = loadLeaderboard();
+    this.bestLabel.textContent = best ? `Best: ${best.score} pts · ${best.mode} · ${best.status} (seed ${best.seed})` : 'Best: —';
+    this.boardLabel.textContent = board.length
+      ? 'Leaderboard: ' + board.slice(0, 5).map((e, i) => `${i + 1}. ${e.score} (${e.mode})`).join('  ')
+      : 'Leaderboard: —';
   }
 
   private refreshChrome(): void {
@@ -202,6 +233,7 @@ export class SignalDriftApp {
     else if (s.status === 'lost') this.statusLabel.textContent = `Transmission ended (${s.endReason ?? 'unknown'}). Press R to retry.`;
     else if (this.paused) this.statusLabel.textContent = 'Paused.';
     else this.statusLabel.textContent = 'Guide the signal to the receiver.';
+    this.refreshBoard();
   }
 
   private tick = (ts: number): void => {
@@ -211,7 +243,7 @@ export class SignalDriftApp {
       const kb = keyVector(this.keys);
       const ptr = pointerVector(this.pointer, this.state.player.pos);
       update(this.state, mergeInput(kb, ptr), dt);
-      if (this.state.status !== 'playing') this.refreshChrome();
+      if (this.state.status !== 'playing') { this.recordFinishedRun(); this.refreshChrome(); }
     }
     drawGame(this.ctx, this.state, { reducedMotion: this.reducedMotion, time: ts / 1000 });
     drawHud(this.ctx, this.state, MODES[this.mode].label, this.seed);
